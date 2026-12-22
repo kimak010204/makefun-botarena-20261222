@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BotArena — replayable duel arena for autonomous bots</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #0b0e1a; --panel: #151a30; --panel2: #1c2342; --line: #2c3560;
+    --ink: #eef1ff; --muted: #9aa5cf; --gold: #ffd166; --green: #2ee6a8; --red: #ff5d73;
+  }
+  body { background: radial-gradient(1100px 520px at 50% -120px, #26306b 0%, var(--bg) 62%);
+    color: var(--ink); font: 16px/1.4 system-ui, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; min-height: 100vh; }
+  .wrap { max-width: 1240px; margin: 0 auto; padding: 14px 20px 18px; }
+  header { display: flex; align-items: center; gap: 18px; }
+  .logo { font-size: 34px; font-weight: 900; letter-spacing: 1px; }
+  .logo b { color: var(--gold); }
+  .tag { color: var(--muted); font-size: 14px; margin-top: 2px; }
+  nav { margin-left: auto; display: flex; gap: 8px; }
+  nav button, .btn { background: var(--panel2); color: var(--ink); border: 1px solid var(--line);
+    border-radius: 10px; padding: 9px 16px; font-size: 15px; font-weight: 700; cursor: pointer; }
+  nav button.on { background: var(--gold); color: #1a1400; border-color: var(--gold); }
+  .btn:hover, nav button:hover { filter: brightness(1.18); }
+  .btn.primary { background: var(--green); color: #04231a; border-color: var(--green); }
+  .btn:disabled { opacity: .4; cursor: default; }
+  /* Seed + log hash: deliberately huge so they read in screenshots. */
+  .seedbar { display: flex; align-items: center; gap: 26px; margin: 12px 0; padding: 8px 20px;
+    background: #10142a; border: 2px solid var(--gold); border-radius: 14px; }
+  .seedbar .k { color: var(--muted); font-size: 15px; font-weight: 800; letter-spacing: 2px; }
+  .seedbar .v { font: 800 44px/1.1 ui-monospace, "Cascadia Mono", Consolas, monospace; color: #fff; }
+  .seedbar .v.hash { color: var(--gold); }
+  .seedbar .note { margin-left: auto; color: var(--muted); font-size: 14px; text-align: right; max-width: 340px; }
+  .controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+  .controls label { color: var(--muted); font-weight: 700; font-size: 14px; }
+  select, input[type=text], textarea { background: var(--panel); color: var(--ink); border: 1px solid var(--line);
+    border-radius: 10px; padding: 9px 12px; font-size: 16px; font-weight: 700; }
+  input[type=text] { width: 110px; font-family: ui-monospace, Consolas, monospace; }
+  input[type=range] { flex: 1; accent-color: var(--gold); height: 28px; }
+  .vs { font-weight: 900; color: var(--gold); font-size: 18px; }
+  .progress { margin-left: auto; font-weight: 800; font-size: 17px; }
+  .arena { display: grid; grid-template-columns: 1fr 330px 1fr; gap: 14px; }
+  .botcard { background: var(--panel); border: 2px solid var(--line); border-radius: 16px; padding: 16px 18px; }
+  .botcard.winner { border-color: var(--green); box-shadow: 0 0 0 2px #2ee6a855, 0 10px 34px #0008; }
+  .botcard.loser { opacity: .82; }
+  .bothead { display: flex; align-items: center; gap: 12px; }
+  .avatar { width: 54px; height: 54px; border-radius: 14px; display: grid; place-items: center;
+    font-size: 27px; font-weight: 900; color: #0b0e1a; flex: none; }
+  .botname { font-size: 27px; font-weight: 900; line-height: 1.1; }
+  .bottag { color: var(--muted); font-size: 13.5px; }
+  .seat { margin-left: auto; text-align: right; color: var(--muted); font-size: 13px; font-weight: 700; }
+  .seat b { display: block; color: var(--gold); font-size: 15px; }
+  .score { display: flex; align-items: baseline; gap: 10px; margin-top: 10px; }
+  .score .n { font-size: 52px; font-weight: 900; line-height: 1; }
+  .score .l { color: var(--muted); font-weight: 700; }
+  .score .delta { margin-left: auto; font-size: 22px; font-weight: 900; color: var(--green); }
+  .caplabel { color: var(--muted); font-size: 13px; font-weight: 700; margin: 10px 0 5px; }
+  .pips { display: flex; gap: 3px; flex-wrap: wrap; }
+  .pip { width: 15px; height: 15px; border-radius: 4px; background: #2a3157; }
+  .pip.full { background: var(--green); }
+  .pip.spent { background: #3a2b3f; }
+  .bidbox { margin-top: 14px; background: var(--panel2); border-radius: 12px; padding: 10px 14px; }
+  .bidbox .l { color: var(--muted); font-size: 13px; font-weight: 800; letter-spacing: 1px; }
+  .bidrow { display: flex; align-items: center; gap: 12px; }
+  .bidnum { font-size: 44px; font-weight: 900; line-height: 1.05; font-family: ui-monospace, Consolas, monospace; }
+  .bidbar { flex: 1; height: 16px; background: #0d1124; border-radius: 8px; overflow: hidden; }
+  .bidfill { height: 100%; border-radius: 8px; }
+  .bidnote { font-size: 14px; font-weight: 700; }
+  .ordercard { background: linear-gradient(180deg, #232b55, #171d3a); border: 2px solid var(--gold);
+    border-radius: 16px; padding: 16px 18px; text-align: center; }
+  .ordercard .k { color: var(--gold); font-weight: 900; letter-spacing: 2px; font-size: 14px; }
+  .ordercard .big { font-size: 40px; font-weight: 900; line-height: 1.15; }
+  .blocks { display: flex; justify-content: center; gap: 5px; margin: 8px 0; }
+  .block { width: 34px; height: 34px; border-radius: 8px; background: var(--gold); color: #1a1400;
+    display: grid; place-items: center; font-weight: 900; }
+  .ordergrid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-top: 10px; }
+  .ordergrid div { background: #10142a; border-radius: 10px; padding: 7px 4px; }
+  .ordergrid .l { color: var(--muted); font-size: 12px; font-weight: 800; }
+  .ordergrid .n { font-size: 24px; font-weight: 900; }
+  .winnerline { margin-top: 12px; font-size: 19px; font-weight: 900; color: var(--green); min-height: 27px; }
+  .why { margin-top: 12px; background: var(--panel); border: 1px solid var(--line); border-left: 5px solid var(--gold);
+    border-radius: 12px; padding: 11px 16px; font-size: 16.5px; }
+  .why b { color: var(--gold); }
+  .timeline { margin-top: 12px; }
+  .tl-row { display: flex; align-items: center; gap: 8px; margin-top: 5px; }
+  .tl-row .l { width: 118px; color: var(--muted); font-size: 13px; font-weight: 800; text-align: right; }
+  .tl-cells { display: grid; grid-template-columns: repeat(30, 1fr); gap: 3px; flex: 1; }
+  .cell { height: 22px; border-radius: 5px; background: #232a4d; color: #cdd6ff; font-size: 11px;
+    display: grid; place-items: center; font-weight: 800; cursor: pointer; border: 2px solid transparent; }
+  .cell.cur { border-color: #fff; }
+  .rules { margin-top: 12px; color: var(--muted); font-size: 14.5px; text-align: center; }
+  .rules b { color: var(--ink); }
+  table { width: 100%; border-collapse: collapse; background: var(--panel); border-radius: 14px; overflow: hidden; }
+  th, td { padding: 11px 14px; text-align: left; font-size: 16.5px; }
+  th { background: var(--panel2); color: var(--muted); font-size: 13px; letter-spacing: 1px; text-transform: uppercase; }
+  tr + tr td { border-top: 1px solid var(--line); }
+  td.num, th.num { text-align: center; font-family: ui-monospace, Consolas, monospace; font-weight: 800; }
+  .rank { font-size: 22px; font-weight: 900; color: var(--gold); }
+  .dot { display: inline-block; width: 14px; height: 14px; border-radius: 4px; margin-right: 9px; vertical-align: -2px; }
+  h2 { font-size: 25px; margin: 4px 0 4px; }
+  .sub { color: var(--muted); margin-bottom: 12px; font-size: 15.5px; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 15px 18px; }
+  pre { background: #0d1124; border: 1px solid var(--line); border-radius: 12px; padding: 13px 15px;
+    font: 14.5px/1.55 ui-monospace, Consolas, monospace; overflow-x: auto; color: #c9f7e3; }
+  textarea { width: 100%; height: 150px; font: 13px/1.45 ui-monospace, Consolas, monospace; font-weight: 400; }
+  .changed { max-height: 300px; overflow-y: auto; }
+  .changed td { font-size: 15px; padding: 8px 12px; }
+  .pos { color: var(--green); } .neg { color: var(--red); }
+  .devstrip { margin-top: 14px; display: grid; grid-template-columns: 1.5fr 1fr; gap: 14px; align-items: stretch; }
+  .devstrip pre { font-size: 13.5px; }
+  .msg { font-weight: 800; margin-top: 8px; min-height: 22px; }
+  .hidden { display: none !important; }
+  .finalbanner { text-align: center; font-size: 24px; font-weight: 900; padding: 10px; margin-top: 12px;
+    background: #123528; border: 2px solid var(--green); border-radius: 14px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <div class="logo">BOT<b>ARENA</b></div>
+      <div class="tag">Sealed-bid delivery duels for autonomous bots — watch, replay, compare versions</div>
+    </div>
+    <nav id="nav">
+      <button data-screen="arena" class="on">Arena</button>
+      <button data-screen="replay">Replay</button>
+      <button data-screen="leaderboard">Leaderboard</button>
+      <button data-screen="compare">Compare</button>
+      <button data-screen="developer">Developer</button>
+    </nav>
+  </header>
+  <div id="seedbar"></div>
+  <main id="screen"></main>
+  <div class="rules" id="rulesline"></div>
+</div>
+<script type="module" src="./src/app.js"></script>
+</body>
+</html>
